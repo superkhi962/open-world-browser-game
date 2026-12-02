@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Metro Run — 3D Browser Prototype</title>
+  <style>
+    *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#74b7d6;font-family:system-ui,-apple-system,Segoe UI,sans-serif} canvas{display:block}
+    #hud{position:fixed;inset:0;pointer-events:none;color:white;text-shadow:0 2px 4px #000}.top{position:absolute;top:16px;left:16px}.top h1{margin:0;font-size:18px}.top p{margin:5px 0;font-size:14px}
+    #mission{background:rgba(10,18,28,.78);border-left:4px solid #ffd64a;border-radius:8px;padding:10px 12px}.top h1{color:#ffd64a}
+    #speed{position:absolute;right:18px;bottom:22px;font-size:34px;font-weight:800}.unit{font-size:13px;font-weight:600}
+    #start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(12,20,34,.72);color:#fff;z-index:10}.card{width:min(440px,calc(100% - 32px));text-align:center;background:#172638;border:1px solid #50627a;border-radius:18px;padding:28px;box-shadow:0 20px 60px #0008}.card h1{margin:0 0 8px;color:#ffd64a}.card p{line-height:1.5;color:#d9e3ef}.card button{border:0;border-radius:10px;background:#ffd64a;color:#172638;font-weight:800;padding:13px 20px;font-size:16px;cursor:pointer}
+    #joystick{position:absolute;left:22px;bottom:24px;width:112px;height:112px;border-radius:50%;background:rgba(255,255,255,.11);border:2px solid rgba(255,255,255,.25);display:none;pointer-events:auto}#stick{position:absolute;width:48px;height:48px;border-radius:50%;left:32px;top:32px;background:rgba(255,255,255,.55)}
+    #action{position:absolute;right:22px;bottom:130px;width:72px;height:72px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(255,211,74,.75);color:#182538;font-weight:900;display:none;pointer-events:auto}
+    @media(pointer:coarse){#joystick,#action{display:block}}
+  </style>
+</head>
+<body>
+  <div id="start"><div class="card"><h1>METRO RUN</h1><p>An original open-world driving prototype.<br>Find the gold marker, enter the car, and reach the finish.</p><button id="play">Enter the city</button></div></div>
+  <div id="hud"><div class="top"><div id="mission"><h1>MISSION 1</h1><p id="objective">Reach the gold marker</p></div></div><div id="speed"><span id="mph">0</span> <span class="unit">KM/H</span></div><div id="joystick"><div id="stick"></div></div><button id="action">ENTER</button></div>
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+  <script type="module">
+    import * as THREE from 'three';
+
+    const scene=new THREE.Scene(); scene.background=new THREE.Color(0x74b7d6); scene.fog=new THREE.Fog(0x74b7d6,65,170);
+    const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,500);
+    const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.body.prepend(renderer.domElement);
+    scene.add(new THREE.HemisphereLight(0xcfeaff,0x52613a,2));const sun=new THREE.DirectionalLight(0xfff1c7,3);sun.position.set(-50,70,-30);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-70;sun.shadow.camera.right=70;sun.shadow.camera.top=70;sun.shadow.camera.bottom=-70;scene.add(sun);
+
+    const ground=new THREE.Mesh(new THREE.PlaneGeometry(240,240),new THREE.MeshStandardMaterial({color:0x4d6645,roughness:1}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+    const roadMat=new THREE.MeshStandardMaterial({color:0x353b40,roughness:.9}), walkMat=new THREE.MeshStandardMaterial({color:0x92958e});
+    for(let i=-100;i<=100;i+=24){for(const y of [-12,12]){const r=new THREE.Mesh(new THREE.PlaneGeometry(240,12),roadMat);r.rotation.x=-Math.PI/2;r.position.set(0,0.012,y+i);r.receiveShadow=true;scene.add(r)}}
+    for(let i=-100;i<=100;i+=24){for(const x of [-12,12]){const r=new THREE.Mesh(new THREE.PlaneGeometry(12,240),roadMat);r.rotation.x=-Math.PI/2;r.position.set(x+i,0.013,0);r.receiveShadow=true;scene.add(r)}}
+
+    function building(x,z,w,d,h,color){const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color,roughness:.8}));b.position.set(x,h/2,z);b.castShadow=b.receiveShadow=true;scene.add(b);const trim=new THREE.Mesh(new THREE.BoxGeometry(w+.2,.35,d+.2),new THREE.MeshStandardMaterial({color:0x27313a}));trim.position.set(x,h-.2,z);scene.add(trim)}
+    const colors=[0x9eaaa4,0xb2a68e,0x7f9692,0xc1b69e,0x747f86];let ci=0;
+    for(let x=-108;x<=108;x+=24)for(let z=-108;z<=108;z+=24){if(Math.abs(x)%48<1||Math.abs(z)%48<1){continue}const sx=((x/24)%3)+1,sz=((z/24)%3)+1;building(x,z,15+(sx%2)*3,15+(sz%2)*3,12+(Math.abs(x+z)%36),colors[ci++%colors.length])}
+
+    const player=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.55,1.2,5,8),new THREE.MeshStandardMaterial({color:0xe6b83d}));body.position.y=1.15;body.castShadow=true;player.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.38,16,10),new THREE.MeshStandardMaterial({color:0xc98b64}));head.position.y=2.45;head.castShadow=true;player.add(head);player.position.set(0,0,0);scene.add(player);
+
+    function makeCar(){const g=new THREE.Group();const frame=new THREE.Mesh(new THREE.BoxGeometry(2.1,0.65,4),new THREE.MeshStandardMaterial({color:0xe84444,metalness:.2,roughness:.5}));frame.position.y=.75;frame.castShadow=true;g.add(frame);const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.8,.65,2),new THREE.MeshStandardMaterial({color:0x243a4a,metalness:.3,roughness:.25}));cabin.position.set(0,1.25,.15);cabin.castShadow=true;g.add(cabin);for(const x of [-1.05,1.05])for(const z of [-1.25,1.25]){const w=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.32,16),new THREE.MeshStandardMaterial({color:0x15191b,roughness:.8}));w.rotation.z=Math.PI/2;w.position.set(x,.42,z);w.castShadow=true;g.add(w)}return g}
+    const car=makeCar();car.position.set(6,0,4);car.rotation.y=Math.PI;scene.add(car);
+
+    const marker=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.2,.18,32),new THREE.MeshStandardMaterial({color:0xffd84a,emissive:0x806000,emissiveIntensity:.35}));marker.position.set(-72,0.09,-72);scene.add(marker);const beam=new THREE.Mesh(new THREE.CylinderGeometry(.45,.45,12,16),new THREE.MeshBasicMaterial({color:0xffdf54,transparent:true,opacity:.28}));beam.position.set(-72,6,-72);scene.add(beam);
+
+    let inCar=false,started=false,won=false;let speed=0,heading=0;const keys={};addEventListener('keydown',e=>keys[e.code]=true);addEventListener('keyup',e=>keys[e.code]=false);
+    let touchMove={x:0,y:0},touchId=null;const joy=document.getElementById('joystick'),stick=document.getElementById('stick');joy.addEventListener('touchstart',e=>{touchId=e.changedTouches[0].identifier},{passive:true});joy.addEventListener('touchmove',e=>{const t=[...e.changedTouches].find(t=>t.identifier===touchId);if(!t)return;const r=joy.getBoundingClientRect(),dx=t.clientX-(r.left+r.width/2),dy=t.clientY-(r.top+r.height/2),m=Math.hypot(dx,dy),lim=40,sc=m>lim?lim/m:1;x=dx*sc;y=dy*sc;touchMove={x:x/lim,y:y/lim};stick.style.transform=`translate(${x}px,${y}px)`},{passive:false});joy.addEventListener('touchend',()=>{touchMove={x:0,y:0};stick.style.transform='';touchId=null},{passive:true});
+
+    function toggleCar(){if(won)return;const d=player.position.distanceTo(car.position);if(inCar){inCar=false;player.position.copy(car.position).add(new THREE.Vector3(Math.cos(car.rotation.y)*3,0,Math.sin(car.rotation.y)*3));player.visible=true;document.getElementById('action').textContent='ENTER'}else if(d<4.5){inCar=true;player.visible=false;document.getElementById('action').textContent='EXIT'}}
+    document.getElementById('action').addEventListener('pointerdown',toggleCar);
+    document.getElementById('play').addEventListener('click',()=>{document.getElementById('start').style.display='none';started=true});
+
+    function clampCity(p){p.x=THREE.MathUtils.clamp(p.x,-112,112);p.z=THREE.MathUtils.clamp(p.z,-112,112)}
+    const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);marker.rotation.y+=dt*1.5;
+      if(started){let mx=(keys.KeyD?1:0)-(keys.KeyA?1:0)+touchMove.x,mz=(keys.KeyS?1:0)-(keys.KeyW?1:0)+touchMove.y;if(inCar){const throttle=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-touchMove.y;const steer=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+touchMove.x;speed+=throttle*18*dt;speed*=Math.pow(.985,dt*60);speed=THREE.MathUtils.clamp(speed,-8,22);if(Math.abs(speed)>.2)heading-=steer*dt*1.6*Math.min(Math.abs(speed)/8,1)*(speed>=0?1:-1);car.rotation.y=heading;car.position.x+=Math.sin(heading)*speed*dt;car.position.z+=Math.cos(heading)*speed*dt;clampCity(car.position);document.getElementById('mph').textContent=Math.round(Math.abs(speed*5.5))}else{const len=Math.hypot(mx,mz);if(len>.1){const a=car.position.clone().sub(player.position);const dir=new THREE.Vector3(mx,0,mz).normalize();dir.applyAxisAngle(new THREE.Vector3(0,1,0),-camera.rotation.y);player.position.addScaledVector(dir,6*dt);player.rotation.y=Math.atan2(dir.x,dir.z);clampCity(player.position)}const near=player.position.distanceTo(car.position);document.getElementById('action').style.opacity=near<4.5||inCar?'1':'.45'}}
+      const target=inCar?car.position:player.position;const camTarget=new THREE.Vector3(target.x,target.y+2,target.z);const desired=new THREE.Vector3();if(inCar){desired.set(target.x-Math.sin(heading)*9,target.y+5,target.z-Math.cos(heading)*9)}else{desired.set(target.x-Math.sin(player.rotation.y)*7,target.y+4,target.z-Math.cos(player.rotation.y)*7)}camera.position.lerp(desired,1-Math.pow(.001,dt));camera.lookAt(camTarget);
+      if(started&&target.distanceTo(marker.position)<4&&!won){won=true;speed=0;document.getElementById('objective').textContent='Mission complete!';document.getElementById('mission').style.borderColor='#58df86';beam.material.opacity=.8}}
+    animate();
+    addEventListener('keydown',e=>{if(e.code==='KeyE'&&!e.repeat)toggleCar()});addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+  </script>
+</body>
+</html>
